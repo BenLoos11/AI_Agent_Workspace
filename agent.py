@@ -10,6 +10,7 @@ import ctypes
 from ctypes import wintypes
 from io import BytesIO
 from PIL import ImageGrab
+from pywinauto import Desktop
 
 
 WNDENUMPROC = ctypes.WINFUNCTYPE(
@@ -805,7 +806,6 @@ def find_window(args):
         return {"error": str(exc)}
 
 def read_window_text(args):
-    from pywinauto import Desktop
 
     title = args.get("title", "").strip()
 
@@ -841,6 +841,74 @@ def read_window_text(args):
             "status": "error",
             "message":str(e)
         }
+
+def write_window_text(args):
+
+    title = args.get("title", "").strip()
+    new_text = args.get("text", "")
+
+    if not title:
+        return {"status": "error", "message": "Window title is required"}
+
+    if not isinstance(new_text, str) or not new_text:
+        return {"status": "error", "message": "Text to append is required."}
+
+    try:
+        desktop = Desktop(backend="uia")
+        window = desktop.window(title_re=f".*{title}.*")
+
+        if not window.exists():
+            return {
+                "status": "error",
+                "message": f"No window found matching: {title}"
+            }
+        documents = window.descendants(control_type="Document")
+
+        if not documents:
+            return {"status": "error", "message": "No accessible document control was found."}
+        
+        document = documents[0]
+        current_text = document.window_text()
+
+        separator = (
+            "" if not current_text or current_text.endswith(("\n", "\r"))
+            else "\n"
+        )
+
+        updated_text = current_text + separator + new_text
+
+        print(f"\nWindow: {window.window_text()}")
+        print("This will append the following text:")
+        print(new_text)
+
+        approval = input("\nType YES to approve: ")
+
+        if approval != "YES":
+            return {
+                "status": "cancelled",
+                "message": "No changes were made. "
+            }
+        document.iface_value.SetValue(updated_text)
+
+        verified_text = document.window_text()
+
+        if verified_text == updated_text:
+            return { "status": "success",
+                    "message": "Text appended and verified",
+                    "window": window.window_text()
+            }
+
+        return {"status": "warning",
+                "message": "Text was submitted, but verification did not match",
+                "actual_text": verified_text
+        }
+
+    except Exception as e:
+        return {
+            "status": "error",
+            "message": str(e)
+        }
+    
 
 def capture_screenshot():
     """Capture the primary Windows display and return image data."""
@@ -1571,23 +1639,45 @@ tools = [
             }
         }
     },
-{
-    "type": "function",
-    "function": {
-        "name": "read_window_text",
-        "description": "Read document text from an open application window using Windows UI Automation, including background windows.",
-        "parameters": {
-            "type": "object",
-            "properties": {
-                "title": {
-                    "type": "string",
-                    "description": "Full or partial application window title."
-                }
-            },
-            "required": ["title"]
+    {
+        "type": "function",
+        "function": {
+            "name": "read_window_text",
+            "description": "Read document text from an open application window using Windows UI Automation, including background windows.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "title": {
+                        "type": "string",
+                        "description": "Full or partial application window title."
+                    }
+                },
+                "required": ["title"]
+            }
         }
-    }
-},
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "write_window_text",
+            "description": "Append text to an open application's document using Windows UI Automation. Requires user approval.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "title": {
+                        "type": "string",
+                        "description": "Full or partial application window title."
+                    },
+                    "text": {
+                        "type": "string",
+                        "description": "Text to append to the document."
+                    }
+                },
+                "required": ["title", "text"]
+            }
+        }
+    },
+
 ]
 
 
@@ -1645,7 +1735,10 @@ You can list visible Windows application windows using list_windows. Use this to
 background interaction. Window handles identify specific application windows.
 
 You can type text into the currently focused application using type_text. The text is limited to 2000 characters per action. Always require explicit user approval before typing. Never bypass the approval requirement. Before typing, make sure the intended application and input field
-have focus. Use get_active_window when appropriate
+have focus. Use get_active_window when appropriate.
+
+Use write_window_text to append text to accessible application documents. Always provide the application window title and the exact text to append.
+ The function requires explicit user approval before modifying a document.
 
 You can press individual keyboard keys using press_key. Supported keys include Enter, Tab, Escape, Space, Backspace,
 Delete, arrow keys, Home, End, PageUp, PageDown, and F1-F5. Always require explicit user approval before pressing a key.
@@ -1723,7 +1816,8 @@ functions = {
     "type_text": lambda args: type_text(args),
     "list_windows": lambda args: list_windows(args),
     "find_window": lambda args: find_window(args),
-    "read_window_text": lambda args: read_window_text(args)
+    "read_window_text": lambda args: read_window_text(args),
+    "write_window_text": lambda args: write_window_text(args)
 }
 
 previous_summary = load_conversation_summary()
