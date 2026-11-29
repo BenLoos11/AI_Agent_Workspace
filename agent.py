@@ -11,6 +11,12 @@ from ctypes import wintypes
 from io import BytesIO
 from PIL import ImageGrab
 
+
+WNDENUMPROC = ctypes.WINFUNCTYPE(
+    wintypes.BOOL,
+    wintypes.HWND,
+    wintypes.LPARAM
+)
 # Connect to LM Studio running locally.
 client = OpenAI(
     base_url="http://localhost:1234/v1",
@@ -695,6 +701,147 @@ def get_active_window():
     except Exception as exc:
         return {"error": str(exc)}
 
+def list_windows(args=None):
+    """List visible top-level Windows application windows."""
+
+    if os.name != "nt":
+        return {"error": "Only supported on Windows."}
+
+    try:
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+
+        windows = []
+
+        EnumWindows = user32.EnumWindows
+        EnumWindows.argtypes = [
+            WNDENUMPROC,
+            wintypes.LPARAM
+        ]
+        EnumWindows.restype = wintypes.BOOL
+
+        user32.IsWindowVisible.argtypes = [wintypes.HWND]
+        user32.IsWindowVisible.restype = wintypes.BOOL
+
+        user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
+        user32.GetWindowTextLengthW.restype = ctypes.c_int
+
+        user32.GetWindowTextW.argtypes = [
+            wintypes.HWND,
+            wintypes.LPWSTR,
+            ctypes.c_int
+        ]
+        user32.GetWindowTextW.restype = ctypes.c_int
+
+        def callback(hwnd, lParam):
+            if user32.IsWindowVisible(hwnd):
+                length = user32.GetWindowTextLengthW(hwnd)
+
+                if length > 0:
+                    title = ctypes.create_unicode_buffer(length + 1)
+
+                    user32.GetWindowTextW(
+                        hwnd,
+                        title,
+                        length + 1
+                    )
+
+                    windows.append({
+                        "handle": int(hwnd),
+                        "title": title.value
+                    })
+
+            return True
+
+        callback_function = WNDENUMPROC(callback)
+
+        ctypes.set_last_error(0)
+
+        success = EnumWindows(callback_function, 0)
+
+        if not success:
+            error_code = ctypes.get_last_error()
+
+            return {
+                "error": "Windows EnumWindows call failed.",
+                "windows_error": error_code
+            }
+
+        return {
+            "status": "success",
+            "count": len(windows),
+            "windows": windows
+        }
+
+    except Exception as exc:
+        return {"error": str(exc)}
+
+def find_window(args):
+    """Find a visible application window by its title."""
+
+    try:
+        search_title = args.get("title", "").strip.lower()
+
+        if not search_title:
+            return {"error": "A window title is required."}
+
+        result = list_windows()
+
+        if result.get("status") != "success":
+            return result
+
+        matches = [
+            window
+            for window in result["windows"]
+            if search_title in window["title"].lower()
+        ]
+        return {
+            "status": "success",
+            "search": search_title,
+            "count": len(matches),
+            "matches": matches
+        }
+
+    except Exception as exc:
+        return {"error": str(exc)}
+
+def read_window_text(args):
+    from pywinauto import Desktop
+
+    title = args.get("title", "").strip()
+
+    if not title:
+        return {"status": "error", "message": "Window title is required."}
+
+    try: 
+        desktop = Desktop(backend= "uia")
+        window = desktop.window(title_re=f".*{title}.*")
+
+        if not window.exists():
+            return {
+                "status": "error",
+                "message": f"No window found matching: {title}"
+            }
+
+        controls = window.descendants(
+            control_type = "Document"
+        )
+
+        results = []
+
+        for control in controls:
+            results.append(control.window_text())
+
+        return {
+            "status": "success",
+            "window": window.window_text(),
+            "text": results
+        }
+    except Exception as e:
+        return {
+            "status": "error",
+            "message":str(e)
+        }
+
 def capture_screenshot():
     """Capture the primary Windows display and return image data."""
 
@@ -873,6 +1020,186 @@ def click_mouse(args):
 
     except Exception as exc:
         return {"error": str(exc)}
+
+def press_key(args):
+    """Press a keyboard key after user approval."""
+
+    if os.name != "nt":
+        return {"error": "Keyboard input is only supported on Windows."}
+
+    try:
+        key = args.get("key", "").lower().strip()
+
+        key_codes = {
+            "enter": 0x0D,
+            "tab": 0x09,
+            "escape": 0x1B,
+            "space": 0x20,
+            "backspace":0x08,
+            "delete": 0x2E,
+            "up": 0x26,
+            "down": 0x28,
+            "left": 0x25,
+            "right": 0x27,
+            "home": 0x24,
+            "end": 0x23,
+            "pageup": 0x21,
+            "pagedown": 0x22,
+            "f1": 0x70,
+            "f2": 0x71,
+            "f3": 0x72,
+            "f4": 0x73,
+            "f5": 0x74
+        }
+
+        if key not in key_codes:
+            return{
+                "error": f"Unsupported key: {key}",
+                "supported_keys": list(key_codes.keys())
+            }
+        print(f"\nThe agent wants to press: {key}")
+        approval = input("Type YES to approve: ").strip()
+
+        if approval != "YES":
+            return {
+                "status": "cancelled",
+                "message": "Keyboard action was not approved."
+            }
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+
+        KEYEVENTF_KEYUP = 0x0002
+        vk_code = key_codes[key]
+
+        user32.keybd_event(
+            vk_code, 0, 0, 0
+        )
+
+        user32.keybd_event(
+            vk_code, 0, KEYEVENTF_KEYUP, 0
+        )
+
+        return {
+            "status": "success",
+            "key": key,
+            "message": f"Pressed {key}."
+        }
+    except Exception as exc:
+        return{"error": str(exc)}
+
+def type_text(args):
+    """Type text into the active Windows application after approval."""
+
+    if os.name != "nt":
+        return {"error": "Text input is only supported on Windows."}
+
+    try:
+        text_to_type = args.get("text", "")
+
+        if not isinstance(text_to_type, str) or not text_to_type:
+            return {"error": "Text is limited to 2000 characters per action."}
+
+        print("\nThe agent wants to type:")
+        print(repr(text_to_type))
+
+        approval = input("Type YES to approve: ").strip()
+
+        if approval != "YES":
+            return {
+                "status": "cancelled",
+                "message": 'Typing was not approved.'
+            }
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+
+        INPUT_KEYBOARD = 1
+        KEYEVENTF_KEYUP = 0x0002
+        KEYEVENTF_UNICODE = 0x0004
+
+        class KEYBDINPUT(ctypes.Structure):
+            _fields_ = [
+                ("wVk", wintypes.WORD),
+                ("wScan", wintypes.WORD),
+                ("dwFlags", wintypes.DWORD),
+                ("time", wintypes.DWORD),
+                ("dwExtraInfo", ctypes.c_size_t)
+            ]
+
+        class INPUT_UNION(ctypes.Union):
+            _fields_ = [
+                ("type", wintypes.DWORD),
+                ("union", INPUT_UNION)
+            ]
+
+        inputs = []
+
+        for character in text_to_type:
+            code = ord(character)
+
+            encoded = character.encode("utf-16-le")
+
+            for i in range(0, len(encoded), 2):
+                unit = int.from_bytes(encoded[i:i + 2], "little")
+
+                inputs.append(
+                    INPUT(
+                        type = INPUT_KEYBOARD,
+                        union = INPUT_UNION(
+                            ki= KEYBDINPUT(
+                                0,
+                                unit,
+                                KEYEVENTF_UNICODE,
+                                0,
+                                0
+                            )
+                        )
+                    )
+                )
+
+                inputs.append(
+                    INPUT(
+                        type= INPUT_KEYBOARD,
+                        union= INPUT_UNION(
+                            ki=KEYBDINPUT(
+                                0,
+                                unit, 
+                                KEYEVENTF_UNICODE | KEYEVENTF_KEYUP,
+                                0,
+                                0
+                            )
+                        )
+                    )
+                )
+
+        input_array = (INPUT * len(inputs))(*inputs)
+
+        user32.SendInput.argtypes = [
+            wintypes.UINT,
+            ctypes.POINTER(INPUT),
+            ctypes.c_int
+        ]
+
+        user32.SendInput.restype = wintypes.UINT
+
+        sent = user32.SendInput(
+            len(input_array),
+            input_array,
+            ctypes.sizeof(INPUT)
+        )
+
+        if sent != len(input_array):
+            return {
+                "error": "Windows did not accept all keyboard inputs.",
+                "sent": sent,
+                "expected": len(input_array)
+            }
+
+        return {
+            "status": "success",
+            "characters": len(text_to_type),
+            "message": "Text typed successfully. "
+        }
+    except Exception as exc:
+        return {"error": str(exc)}
+            
 
 tools = [
     {
@@ -1165,7 +1492,102 @@ tools = [
                 "required": ["button"]
             }
         }
-    },  
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "press_key",
+            "description": (
+                "Press one supported keyboard key on the Windows "
+                "desktop. Requires explicit user approval."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "key": {
+                        "type": "string",
+                        "description": (
+                            "Key to press, such as enter, tab, "
+                            "escape, space, or an arrow key."
+                        )
+                    }
+                },
+                "required": ["key"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "type_text",
+            "description": (
+                "Type a supplied string into the currently focused "
+                "Windows application. Requires explicit user approval."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "text": {
+                        "type": "string",
+                        "description": "Text to type into the active application."
+                    }
+                },
+                "required": ["text"]
+            }
+        }
+    }, 
+    {
+        "type": "function",
+        "function": {
+            "name": "list_windows",
+            "description": (
+                "List visible Windows application windows "
+                "and their window handles."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {},
+                "required": []
+            }
+        }
+    }, 
+    {
+        "type": "function",
+        "function": {
+            "name": "find_window",
+            "description": (
+                "Find a visible Windows application by searching "
+                "its window title. Returns matching window handles."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "title": {
+                        "type": "string",
+                        "description": "Application title or partial window title."
+                    }
+                },
+                "required": ["title"]
+            }
+        }
+    },
+{
+    "type": "function",
+    "function": {
+        "name": "read_window_text",
+        "description": "Read document text from an open application window using Windows UI Automation, including background windows.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "title": {
+                    "type": "string",
+                    "description": "Full or partial application window title."
+                }
+            },
+            "required": ["title"]
+        }
+    }
+},
 ]
 
 
@@ -1203,6 +1625,9 @@ typed, or changed anything using this tool.
 You can determine the current mouse cursor coordinates
 using get_mouse_position. Use this tool when the user asks where the mouse cursor is. This tool is read-only and does not move the cursor.
 
+use read_window_text to retrieve document text from open application windows. Supply a full or partial window title. This tool uses Windows
+UI Automation and may wokr with background windows. 
+
 You have access to persistent memory.
 You can observe the currently active Windows application using get_active_window.
 
@@ -1210,8 +1635,20 @@ When the user asks which application or window is active, use this tool. This to
 capture screenshots, click, type, or change anything on the desktop.Never claim to know what is visually displayed on the screen using
 this tool alone.
 
+You can search for a specific open application using find_window. Use the application's title or a partial title.
+
 You can perform a single mouse click using click_mouse.
 Supported buttons are left and right.The click occurs at the current cursor position. Always require explicit user approval.
+Never bypass the approval requirement.
+
+You can list visible Windows application windows using list_windows. Use this tool to identify the target application before attempting
+background interaction. Window handles identify specific application windows.
+
+You can type text into the currently focused application using type_text. The text is limited to 2000 characters per action. Always require explicit user approval before typing. Never bypass the approval requirement. Before typing, make sure the intended application and input field
+have focus. Use get_active_window when appropriate
+
+You can press individual keyboard keys using press_key. Supported keys include Enter, Tab, Escape, Space, Backspace,
+Delete, arrow keys, Home, End, PageUp, PageDown, and F1-F5. Always require explicit user approval before pressing a key.
 Never bypass the approval requirement.
 
 You can move the mouse cursor using move_mouse. This tool requires explicit user approval before moving the cursor.
@@ -1282,6 +1719,11 @@ functions = {
     "get_mouse_position": lambda args: get_mouse_position(),
     "move_mouse": lambda args: move_mouse(args),
     "click_mouse": lambda agrs: click_mouse(args),
+    "press_key": lambda args: press_key(args),
+    "type_text": lambda args: type_text(args),
+    "list_windows": lambda args: list_windows(args),
+    "find_window": lambda args: find_window(args),
+    "read_window_text": lambda args: read_window_text(args)
 }
 
 previous_summary = load_conversation_summary()
