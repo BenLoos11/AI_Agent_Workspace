@@ -1811,7 +1811,7 @@ functions = {
     "capture_screenshot": lambda args: capture_screenshot(),
     "get_mouse_position": lambda args: get_mouse_position(),
     "move_mouse": lambda args: move_mouse(args),
-    "click_mouse": lambda agrs: click_mouse(args),
+    "click_mouse": lambda args: click_mouse(args),
     "press_key": lambda args: press_key(args),
     "type_text": lambda args: type_text(args),
     "list_windows": lambda args: list_windows(args),
@@ -1835,114 +1835,113 @@ if previous_summary:
         )
     })
 
-print("Gemma local agent ready.")
-print(f"Workspace: {WORKSPACE}")
-print("Type 'exit' to quit.")
+if __name__ == "__main__":
+    print("Gemma local agent ready.")
+    print(f"Workspace: {WORKSPACE}")
+    print("Type 'exit' to quit.")
 
-while True:
-    prompt = input("\nYou: ").strip()
+    while True:
+        prompt = input("\nYou: ").strip()
 
-    if prompt.lower() in {"exit", "quit"}:
-        break
+        if prompt.lower() in {"exit", "quit"}:
+            break
 
-    if not prompt:
-        continue
+        if not prompt:
+            continue
 
-    messages = summarize_conversation_history(
-        messages,
-        max_user_turns=6
+        messages = summarize_conversation_history(
+            messages,
+            max_user_turns=6
         )
 
-    messages.append({
-        "role": "user",
-        "content": prompt
-    })
+        messages.append({
+            "role": "user",
+            "content": prompt
+        })
 
-    for _ in range(8):
-        try:
-            response = client.chat.completions.create(
-                model=MODEL,
-                messages=messages,
-                tools=tools,
-                tool_choice="auto",
-                temperature=0.2,
-            )
-        except Exception as exc:
-            print(f"\nLM Studio request failed: {exc}")
-            break
-
-        msg = response.choices[0].message
-
-        if not msg.tool_calls:
-            answer = msg.content or "(No text response)"
-            print("\nAgent:", answer)
-            messages.append({"role": "assistant", "content": answer})
-            break
-
-        messages.append(msg.model_dump(exclude_none=True))
-
-        for call in msg.tool_calls:
+        for _ in range(8):
             try:
-                args = json.loads(call.function.arguments or "{}")
-                function = functions.get(call.function.name)
-
-                if function is None:
-                    result = {"error": "Tool not allowed."}
-                else:
-                    result = function(args)
-
-            except (ValueError, TypeError, OSError) as exc:
-                result = {"error": str(exc)}
+                response = client.chat.completions.create(
+                    model=MODEL,
+                    messages=messages,
+                    tools=tools,
+                    tool_choice="auto",
+                    temperature=0.2,
+                )
             except Exception as exc:
-                result = {"error": f"Tool execution failed: {exc}"}
+                print(f"\nLM Studio request failed: {exc}")
+                break
 
-            if (
-                call.function.name == "capture_screenshot"
-                and isinstance(result, dict)
-                and "image_base64" in result
-            ):
-                image_data = result["image_base64"]
+            msg = response.choices[0].message
 
-                messages.append({
-                    "role": "tool",
-                    "tool_call_id": call.id,
-                    "content": json.dumps({
-                        "status": "Screenshot captured successfully",
-                        "width": result["width"],
-                        "height": result["height"]
-                    }),
-                })
-                messages.append({
-                    "role":"user",
-                    "content": [
-                        {
-                            "type": "text",
-                            "text": (
-                                "Analyze this screenshot of my desktop."
-                                "Describe what is visible."
-                            )
-                        },
-                        {
-                            "type": "image_url",
-                            "image_url": {
-                                "url": (
-                                    "data:image/png;base64,"
-                                    + image_data
+            if not msg.tool_calls:
+                answer = msg.content or "(No text response)"
+                print("\nAgent:", answer)
+                messages.append({"role": "assistant", "content": answer})
+                break
+
+            messages.append(msg.model_dump(exclude_none=True))
+
+            for call in msg.tool_calls:
+                try:
+                    args = json.loads(call.function.arguments or "{}")
+                    function = functions.get(call.function.name)
+
+                    if function is None:
+                        result = {"error": "Tool not allowed."}
+                    else:
+                        result = function(args)
+
+                except (ValueError, TypeError, OSError) as exc:
+                    result = {"error": str(exc)}
+                except Exception as exc:
+                    result = {"error": f"Tool execution failed: {exc}"}
+
+                if (
+                    call.function.name == "capture_screenshot"
+                    and isinstance(result, dict)
+                    and "image_base64" in result
+                ):
+                    image_data = result["image_base64"]
+
+                    messages.append({
+                        "role": "tool",
+                        "tool_call_id": call.id,
+                        "content": json.dumps({
+                            "status": "Screenshot captured successfully",
+                            "width": result["width"],
+                            "height": result["height"]
+                        }),
+                    })
+                    messages.append({
+                        "role":"user",
+                        "content": [
+                            {
+                                "type": "text",
+                                "text": (
+                                    "Analyze this screenshot of my desktop."
+                                    "Describe what is visible."
                                 )
+                            },
+                            {
+                                "type": "image_url",
+                                "image_url": {
+                                    "url": (
+                                        "data:image/png;base64,"
+                                        + image_data
+                                    )
+                                }
                             }
-                        }
-                    ]
-                })
-            else:
-                messages.append({
-                    "role": "tool",
-                    "tool_call_id": call.id,
-                    "content": json.dumps(
-                        result,
-                        ensure_ascii=False
-                    )
-                })
-
-
-    else:
-        print("Stopped after the tool-call limit.")
+                        ]
+                    })
+                else:
+                    messages.append({
+                        "role": "tool",
+                        "tool_call_id": call.id,
+                        "content": json.dumps(
+                            result,
+                            ensure_ascii=False
+                        )
+                    })
+        else:
+            print("Stopped after the tool-call limit.")
