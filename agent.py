@@ -141,7 +141,7 @@ def read_file(filename: str):
     }
 
 
-def create_file(filename: str, content: str):
+def create_file(filename: str, content: str, approval: str = None):
     """Create a text file, asking before overwriting."""
     path = safe_path(filename)
 
@@ -159,10 +159,11 @@ def create_file(filename: str, content: str):
     if path.exists():
         if not path.is_file():
             return {"error": "The target exists but is not a file."}
-
-        approval = input(
-            f"\nApprove overwriting {path.name}? Type YES to confirm: "
-        )
+        
+        if approval is None:
+            approval = input(
+                f"\nApprove overwriting {path.name}? Type YES to confirm: "
+            )
 
         if approval != "YES":
             return {"status": "cancelled", "message": "Overwrite not approved."}
@@ -303,7 +304,7 @@ def run_terminal(command: str):
     except OSError as exc:
         return {"error": str(exc)}
 
-def edit_file(filename: str, content: str):
+def edit_file(filename: str, content: str, approval: str = None):
     """Edit an existing workspace file after approval"""
 
     if not filename.strip():
@@ -331,10 +332,10 @@ def edit_file(filename: str, content: str):
             return{
                 "error": "A backup already exists. Rename or review it first."
             }
-
-        approval = input(
-            f"\nApprove editing {path.name}? Type YES to confirm:"
-        )
+        if approval is None:
+            approval = input(
+                f"\nApprove editing {path.name}? Type YES to confirm:"
+            )
 
         if approval != "YES":
             return {
@@ -383,7 +384,7 @@ def load_memory():
 
     return data
 
-def save_memory(memory: str):
+def save_memory(memory: str, approval: str = None):
     """Save a new memory with user approval."""
 
     if not memory.strip():
@@ -396,10 +397,10 @@ def save_memory(memory: str):
 
     if memory in data["memories"]:
         return {"status": "already_exists"}
-
-    approval = input(
-        f"\nApprove saving this memory?\n{memory}\nType YES: "
-    ).strip()
+    if approval is None:
+        approval = input(
+            f"\nApprove saving this memory?\n{memory}\nType YES: "
+        ).strip()
 
     if approval != "YES":
         return {"status": "Cancelled"}
