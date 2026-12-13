@@ -1,4 +1,5 @@
 from mcp.server import MCPServer
+from mcp.types import CallToolResult, ImageContent, TextContent 
 from pathlib import Path
 import json 
 import agent 
@@ -29,6 +30,36 @@ def get_mouse_position() -> str:
     """Get the current mouse cursor coordinates."""
     result = agent.get_mouse_position()
     return json.dumps(result, ensure_ascii=False, default=str)
+
+@mcp.tool(structured_output = False)
+
+def capture_screenshot() -> CallToolResult:
+    """Capture the primary Windows display and return PNG image data."""
+    try:
+        result = agent.capture_screenshot()
+
+        if "error" in result:
+            return CallToolResult(
+                content = [TextContent(type="text", text = result["error"])],
+                isError=True
+            )
+
+        return CallToolResult(
+            content = [
+                ImageContent(
+                    data = result["image_base64"],
+                    mime_type = result["mime_type"]
+                )
+            ]
+        )
+
+    except Exception as exc:
+        return CallToolResult(
+            content = [
+                TextContent(type="text", text = f"Screenshot failed: {exc}")
+            ],
+            isError = True
+        )
 
 @mcp.tool()
 
