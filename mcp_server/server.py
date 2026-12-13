@@ -63,6 +63,27 @@ def capture_screenshot() -> CallToolResult:
 
 @mcp.tool()
 
+def list_windows() -> str:
+    """List visible top-level Windows application windows."""
+    result = agent.list_windows()
+    return json.dumps(result, ensure_ascii=False, default = str)
+
+@mcp.tool()
+
+def get_active_window() -> str:
+    """Get Information about the currently active Windows application."""
+    result = agent.get_active_window()
+    return json.dumps(result, ensure_ascii=False, default=str)
+
+@mcp.tool()
+
+def read_window_text(title: str) -> str:
+    """Read text from a Windows application by matching its window title."""
+    result = agent.read_window_text({"title": title})
+    return json.dumps(result, ensure_ascii=False, default = str)
+
+@mcp.tool()
+
 def list_files(directory: str= ".") -> str:
     """List files and folders inside the agent workspace."""
 
