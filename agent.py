@@ -882,7 +882,10 @@ def write_window_text(args):
         print("This will append the following text:")
         print(new_text)
 
-        approval = input("\nType YES to approve: ")
+        approval = args.get("approval")
+
+        if approval is None:
+            approval = input("\nType YES to approve: ")
 
         if approval != "YES":
             return {
@@ -999,7 +1002,11 @@ def move_mouse(args):
                 "screen_height": screen_height
             }
         print(f"\nThe agent wants to move your mouse to ({x}, {y}).")
-        approval = input("Type YES to approve: ").strip()
+        
+        approval = args.get("approval")
+
+        if approval is None:
+            approval = input("Type YES to approve: ").strip()
 
         if approval != "YES":
             return{"status": "cancelled", "message": "Mouse movement was not approved."}
@@ -1049,7 +1056,10 @@ def click_mouse(args):
             f"at ({x}, {y})."
         )
 
-        approval = input("Type YES to approve: ").strip()
+        approval = args.get("approval")
+
+        if approval is None:
+            approval = input("Type YES to approve: ").strip
 
         if approval != "YES":
             return {
@@ -1127,7 +1137,11 @@ def press_key(args):
                 "supported_keys": list(key_codes.keys())
             }
         print(f"\nThe agent wants to press: {key}")
-        approval = input("Type YES to approve: ").strip()
+        
+        approval = args.get("approval")
+
+        if approval is None:
+            approval = input("Type YES to approve: ").strip()
 
         if approval != "YES":
             return {
@@ -1165,12 +1179,18 @@ def type_text(args):
         text_to_type = args.get("text", "")
 
         if not isinstance(text_to_type, str) or not text_to_type:
-            return {"error": "Text is limited to 2000 characters per action."}
+            return {"error": "Text must be a non-empty string."}
+
+        if len(text_to_type) > 2000:
+            return {"error": "Text is limited to 2000 characters per action"}
 
         print("\nThe agent wants to type:")
         print(repr(text_to_type))
 
-        approval = input("Type YES to approve: ").strip()
+        approval = args.get("approval")
+
+        if approval is None:
+            approval = input("Type YES to approve: ").strip()
 
         if approval != "YES":
             return {
@@ -1192,7 +1212,23 @@ def type_text(args):
                 ("dwExtraInfo", ctypes.c_size_t)
             ]
 
+        class MOUSEINPUT(ctypes.Structure):
+            _fields_ = [
+                ("dx", wintypes.LONG),
+                ("dy", wintypes.LONG),
+                ("mouseData", wintypes.DWORD),
+                ("dwFlags", wintypes.DWORD),
+                ("time", wintypes.DWORD),
+                ("dwExtraInfo", ctypes.c_size_t)
+            ]
+
         class INPUT_UNION(ctypes.Union):
+            _fields_ = [
+                ("mi", MOUSEINPUT),
+                ("ki", KEYBDINPUT)
+            ]
+
+        class INPUT(ctypes.Structure):
             _fields_ = [
                 ("type", wintypes.DWORD),
                 ("union", INPUT_UNION)

@@ -84,6 +84,58 @@ def read_window_text(title: str) -> str:
 
 @mcp.tool()
 
+def write_window_text(title: str, text:str, approval: str) -> str:
+    """Append text to a Windows application document after explicit approval."""
+    result = agent.write_window_text({
+        "title": title,
+        "text": text,
+        "approval": approval
+    })
+    return json.dumps(result, ensure_ascii=False, default=str)
+
+@mcp.tool()
+
+def click_mouse(button: str = "left", approval: str = "NO") -> str:
+    """Perform an approved left or right mouse click at the current cursor position."""
+    result = agent.click_mouse({
+        "button": button,
+        "approval": approval
+    })
+    return json.dumps(result, ensure_ascii=False, default=str)
+
+@mcp.tool()
+
+def move_mouse(x:int, y:int, approval: str = "NO") -> str:
+    """Move the Windows mouse cursor to approved screen coordinates."""
+    result  = agent.move_mouse({
+        "x": x, 
+        "y": y,
+        "approval": approval
+    })
+    return json.dumps(result, ensure_ascii=False, default=str)
+
+@mcp.tool()
+
+def press_key(key:str, approval:str = "NO") -> str:
+    """Press one supported Windows keyboard key after approval."""
+    result = agent.press_key({
+        "key": key,
+        "approval": approval
+    })
+    return json.dumps(result, ensure_ascii=False, default=str)
+
+@mcp.tool()
+
+def type_text(text:str, approval:str = "NO") -> str:
+    """Type approved text into the active windows application."""
+    result = agent.type_text({
+        "text": text,
+        "approval": approval
+    })
+    return json.dumps(result, ensure_ascii=False, default=str)
+
+@mcp.tool()
+
 def list_files(directory: str= ".") -> str:
     """List files and folders inside the agent workspace."""
 
